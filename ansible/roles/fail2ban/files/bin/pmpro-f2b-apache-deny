@@ -23,6 +23,7 @@ LINK=${PMPRO_F2B_LINK:-/etc/apache2/conf-enabled/pmpro-f2b-deny.conf}
 LOCK=${PMPRO_F2B_LOCK:-/var/lock/pmpro-f2b-apache-deny.lock}
 RELOAD=${PMPRO_F2B_RELOAD:-1}
 RELOAD_DELAY=${PMPRO_F2B_RELOAD_DELAY:-1}
+RETRY_DELAY=${PMPRO_F2B_RETRY_DELAY:-5}
 PENDING="${LIST}.reload-pending"
 RELOAD_LOCK="${LOCK}.reload"
 
@@ -82,7 +83,7 @@ reload_worker() {
 				logger -t pmpro-f2b-apache-deny "apache2 reload failed (attempt ${failures})" || true
 				[[ $failures -ge 5 ]] && exit 1
 				touch "$PENDING"
-				sleep 5
+				sleep "$RETRY_DELAY"
 			fi
 		done
 		flock -u 8

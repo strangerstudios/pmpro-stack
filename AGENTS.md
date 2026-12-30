@@ -118,3 +118,16 @@ If one step fails mid-`create`, re-run just that subcommand with the printed IP
   record still proxied (orange-cloud), or 80/443 not reachable. Check those
   before retrying certbot.
 - Keep the `pmpro` system user name as-is; roles assume it.
+
+## Tests
+
+Offline fail2ban bash tests live under `ansible/roles/fail2ban/tests/`:
+
+```bash
+bash ansible/roles/fail2ban/tests/test-pmpro-f2b-apache-deny.sh
+bash ansible/roles/fail2ban/tests/test-wordpress-filters-log-formats.sh   # requires fail2ban-regex
+```
+
+- Keep tests offline and fast: stub `apache2ctl`/`systemctl`/`logger` on `PATH` and override state paths via `PMPRO_F2B_*`.
+- Avoid real multi-second sleeps or slow polling loops: inject short delays (`PMPRO_F2B_RELOAD_DELAY`, `PMPRO_F2B_RETRY_DELAY`) and wait on state/process completion with short intervals.
+- Clean up temp dirs and any background workers on `EXIT`.
