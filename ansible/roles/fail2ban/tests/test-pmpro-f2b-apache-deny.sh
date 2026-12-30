@@ -41,7 +41,8 @@ export PMPRO_F2B_CONF="$TEMP_DIR/deny.conf"
 export PMPRO_F2B_LINK="$TEMP_DIR/deny.link"
 export PMPRO_F2B_LOCK="$TEMP_DIR/deny.lock"
 export PMPRO_F2B_RELOAD=0
-export PMPRO_F2B_RELOAD_DELAY=1
+export PMPRO_F2B_RELOAD_DELAY=0.4
+export PMPRO_F2B_RETRY_DELAY=0.05
 export STUB_LOG="$TEMP_DIR/systemctl.log"
 
 PASSED=0
@@ -112,18 +113,26 @@ if [ ! -e "$PMPRO_F2B_LINK" ]; then ok "a disabled conf stays disabled on re-ren
 "$DENY" clear wordpress-recon >/dev/null 2>&1
 
 # Reloads coalesce: a burst of bans (a fail2ban restart replay) is one reload.
-wait_idle() { for _ in $(seq 1 80); do pgrep -f "$DENY _reload-worker" >/dev/null || return 0; sleep 0.25; done; }
+wait_idle() {
+	for _ in $(seq 1 200); do
+		if [ ! -f "$PMPRO_F2B_LIST.reload-pending" ] && ! pgrep -f "$DENY _reload-worker" >/dev/null; then
+			return 0
+		fi
+		sleep 0.05
+	done
+	return 1
+}
 : > "$STUB_LOG"
 for i in $(seq 1 20); do PMPRO_F2B_RELOAD=1 "$DENY" add wordpress-recon "198.51.100.$i" >/dev/null 2>&1; done
-sleep 0.5; wait_idle
+wait_idle
 n=$(grep -c "try-reload-or-restart apache2" "$STUB_LOG" || true)
 if [ "$n" -ge 1 ] && [ "$n" -le 2 ]; then ok "20 bans coalesced into $n reload(s)"; else fail "20 bans caused $n reloads (want 1-2)"; fi
 
 # A failed reload is retried rather than dropped.
 : > "$STUB_LOG"
 export STUB_FAIL_ONCE="$TEMP_DIR/fail-once"; touch "$STUB_FAIL_ONCE"
-PMPRO_F2B_RELOAD=1 "$DENY" add wordpress-recon 203.0.113.50 >/dev/null 2>&1
-sleep 0.5; wait_idle
+PMPRO_F2B_RELOAD=1 PMPRO_F2B_RELOAD_DELAY=0.05 "$DENY" add wordpress-recon 203.0.113.50 >/dev/null 2>&1
+wait_idle
 n=$(grep -c "try-reload-or-restart apache2" "$STUB_LOG" || true)
 if [ "$n" -eq 2 ] && [ ! -f "$PMPRO_F2B_LIST.reload-pending" ]; then ok "failed reload retried and succeeded"; else fail "failed reload not retried (calls=$n)"; fi
 unset STUB_FAIL_ONCE
